@@ -1,0 +1,4 @@
+"%1 cached images could not be deleted. Please check the permissions of the files.", "%1 bufra bilete kunne ikkje slettast. Kontroller filrettane."
+"Clean Image Cache", "Tøm biletbuffer"
+"The catalog product image cache could not be cleaned: %1", "Biletbufferen til produktet kunne ikkje tømmast: %1"
+"The catalog product image cache was successfully cleaned", "Biletbufferen til produktet vart tømd"

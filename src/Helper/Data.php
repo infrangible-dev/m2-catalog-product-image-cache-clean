@@ -2,121 +2,165 @@
 
 declare(strict_types=1);
 
+/**
+ * @author      Andreas Knollmann
+ * @copyright   Copyright (c) 2014-2026 Softwareentwicklung Andreas Knollmann
+ * @license     http://www.opensource.org/licenses/mit-license.php MIT
+ */
+
 namespace Infrangible\CatalogProductImageCacheClean\Helper;
 
-use FeWeDev\Base\Arrays;
+use Exception;
 use Infrangible\Core\Helper\Database;
-use Infrangible\Core\Helper\Export;
-use Infrangible\Core\Helper\Files;
-use Infrangible\Core\Helper\FileSystem;
+use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Catalog\Model\Product\Media\Config;
+use Magento\Catalog\Model\ResourceModel\Product\Gallery;
 use Magento\Framework\App\CacheInterface;
+use Magento\Framework\App\Filesystem\DirectoryList;
+use Magento\Framework\EntityManager\MetadataPool;
+use Magento\Framework\Exception\FileSystemException;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Filesystem;
 use Psr\Log\LoggerInterface;
 
 /**
- * @author      Andreas Knollmann
- * @copyright   Copyright (c) 2014-2024 Softwareentwicklung Andreas Knollmann
- * @license     http://www.opensource.org/licenses/mit-license.php MIT
+ * Removes the resized images of products from Magento's image cache.
  */
 class Data
 {
-    /** @var LoggerInterface */
-    protected $logging;
+    /** Prefix of the cache entries with the sizes of the resized images, see the product image model of Magento. */
+    private const IMAGE_INFO_PREFIX = 'IMG_INFO';
 
-    /** @var Export */
-    protected $exportHelper;
-
-    /** @var Database */
-    protected $databaseHelper;
-
-    /** @var Config */
-    protected $catalogProductMediaConfig;
-
-    /** @var Files */
-    protected $files;
-
-    /** @var FileSystem */
-    protected $fileSystem;
-
-    /** @var Arrays */
-    protected $arrays;
-
-    /** @var CacheInterface */
-    protected $cacheManager;
+    /** Number of products whose images are read with one query. */
+    private const BATCH_SIZE = 1000;
 
     /**
      * @param LoggerInterface $logging
-     * @param Export          $exportHelper
-     * @param Database        $databaseHelper
-     * @param Config          $catalogProductMediaConfig
-     * @param Files           $files
-     * @param FileSystem      $fileSystem
-     * @param Arrays          $arrays
-     * @param CacheInterface  $cacheManager
+     * @param Database $databaseHelper
+     * @param MetadataPool $metadataPool
+     * @param Config $mediaConfig
+     * @param Filesystem $filesystem
+     * @param CacheInterface $cache
      */
     public function __construct(
-        LoggerInterface $logging,
-        Export $exportHelper,
-        Database $databaseHelper,
-        Config $catalogProductMediaConfig,
-        Files $files,
-        FileSystem $fileSystem,
-        Arrays $arrays,
-        CacheInterface $cacheManager
+        protected LoggerInterface $logging,
+        protected Database $databaseHelper,
+        protected MetadataPool $metadataPool,
+        protected Config $mediaConfig,
+        protected Filesystem $filesystem,
+        protected CacheInterface $cache
     ) {
-        $this->logging = $logging;
-        $this->exportHelper = $exportHelper;
-        $this->databaseHelper = $databaseHelper;
-        $this->catalogProductMediaConfig = $catalogProductMediaConfig;
-        $this->files = $files;
-        $this->fileSystem = $fileSystem;
-        $this->arrays = $arrays;
-        $this->cacheManager = $cacheManager;
     }
 
     /**
-     * @throws \Exception
+     * Removes all resized images of the products. Magento creates them again when they are displayed.
+     *
+     * The images of all store views are removed, because the store views share the image cache.
+     *
+     * @param array $productIds
+     * @phpstan-param array<int|string, float|int|string> $productIds
+     * @param bool $isTest only write to the log which images would be removed
+     *
+     * @return int number of the removed images
+     * @throws LocalizedException if images could not be deleted; all others are removed
+     * @throws Exception
      */
-    public function cleanProductImageCache(array $entityIds, int $storeId, bool $isTest = false): void
+    public function cleanProductImageCache(array $productIds, bool $isTest = false): int
     {
-        $entityIds = array_unique($entityIds);
+        $productIds = array_unique(array_map('intval', $productIds));
 
-        if (count($entityIds) === 0) {
-            return;
+        $mediaDirectory = $this->filesystem->getDirectoryWrite(DirectoryList::MEDIA);
+        $cachePath = $this->mediaConfig->getBaseMediaPath() . '/cache';
+
+        if ($productIds === [] || ! $mediaDirectory->isExist($cachePath)) {
+            return 0;
         }
 
-        $dbAdapter = $this->databaseHelper->getDefaultConnection();
+        $cacheDirectories = array_filter(
+            $mediaDirectory->read($cachePath),
+            $mediaDirectory->isDirectory(...)
+        );
 
-        $this->logging->debug(sprintf('Cleaning image cache entries of %d articles', count($entityIds)));
+        $removed = 0;
+        $failed = 0;
 
-        $directory =
-            $this->fileSystem->getMediaPath(sprintf('%s/cache', $this->catalogProductMediaConfig->getBaseMediaPath()));
+        foreach ($this->getImages($productIds) as $image) {
+            foreach ($cacheDirectories as $cacheDirectory) {
+                $path = $cacheDirectory . '/' . ltrim($image, '/');
 
-        $cacheDirectories = $this->files->determineDirectoriesFromFilePath($directory);
+                if (! $isTest) {
+                    // the entry can exist without the file, Magento then takes the image as cached
+                    $this->cache->remove(self::IMAGE_INFO_PREFIX . $mediaDirectory->getAbsolutePath($path));
+                }
 
-        $galleryImages = $this->exportHelper->getGalleryImages($dbAdapter, $entityIds, $storeId);
+                if (! $mediaDirectory->isExist($path)) {
+                    continue;
+                }
 
-        foreach ($galleryImages as $entityGalleryImages) {
-            foreach ($entityGalleryImages as $entityGalleryImage) {
-                $value = $this->arrays->getValue($entityGalleryImage, 'value');
+                $this->logging->debug(sprintf('Deleting cached image: %s', $path));
 
-                foreach ($cacheDirectories as $cacheDirectory) {
-                    $galleryImageFileName = sprintf('%s/%s', rtrim($cacheDirectory, '/'), ltrim($value, '/'));
-
-                    if (file_exists($galleryImageFileName)) {
-                        $this->logging->debug(sprintf('Deleting cache image: %s', $galleryImageFileName));
-
-                        if (!$isTest) {
-                            @unlink($galleryImageFileName);
-                        }
-
-                        $imagePath = sprintf('IMG_INFO%s', $galleryImageFileName);
-                        $this->cacheManager->remove($imagePath);
+                try {
+                    if (! $isTest) {
+                        $mediaDirectory->delete($path);
                     }
+
+                    $removed++;
+                } catch (FileSystemException $exception) {
+                    $failed++;
+                    $this->logging->error($exception->getMessage());
                 }
             }
         }
 
-        $this->logging->info(sprintf('Cleaned image cache entries of %d articles', count($entityIds)));
+        $this->logging->info(sprintf('Removed %d cached images of %d products', $removed, count($productIds)));
+
+        if ($failed > 0) {
+            throw new LocalizedException(
+                __('%1 cached images could not be deleted. Please check the permissions of the files.', $failed)
+            );
+        }
+
+        return $removed;
+    }
+
+    /**
+     * Returns the files of the images in the galleries of the products, for example "/m/b/mb01-blue-0.jpg".
+     *
+     * @param int[] $productIds
+     *
+     * @return string[]
+     * @throws Exception
+     */
+    private function getImages(array $productIds): array
+    {
+        $linkField = $this->metadataPool->getMetadata(ProductInterface::class)->getLinkField();
+        $images = [];
+
+        foreach (array_chunk($productIds, self::BATCH_SIZE) as $batch) {
+            $select = $this->databaseHelper->select(
+                ['gallery' => $this->databaseHelper->getTableName(Gallery::GALLERY_TABLE)],
+                ['value']
+            );
+
+            $select->join(
+                ['link' => $this->databaseHelper->getTableName(Gallery::GALLERY_VALUE_TO_ENTITY_TABLE)],
+                'link.value_id = gallery.value_id',
+                []
+            );
+            $select->join(
+                ['product' => $this->databaseHelper->getTableName('catalog_product_entity')],
+                sprintf('product.%1$s = link.%1$s', $linkField),
+                []
+            );
+            $select->where('product.entity_id IN (?)', $batch);
+
+            foreach ($this->databaseHelper->fetchCol($select) as $image) {
+                if (is_string($image) && $image !== '') {
+                    $images[$image] = $image;
+                }
+            }
+        }
+
+        return array_values($images);
     }
 }

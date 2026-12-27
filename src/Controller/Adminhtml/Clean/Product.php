@@ -2,57 +2,81 @@
 
 declare(strict_types=1);
 
-namespace Infrangible\CatalogProductImageCacheClean\Controller\Adminhtml\Clean;
-
-use Infrangible\CatalogProductImageCacheClean\Helper\Data;
-use Magento\Backend\App\Action\Context;
-use Magento\Catalog\Controller\Adminhtml\Product\Builder;
-
 /**
  * @author      Andreas Knollmann
- * @copyright   Copyright (c) 2014-2024 Softwareentwicklung Andreas Knollmann
+ * @copyright   Copyright (c) 2014-2026 Softwareentwicklung Andreas Knollmann
  * @license     http://www.opensource.org/licenses/mit-license.php MIT
  */
-class Product
-    extends \Magento\Catalog\Controller\Adminhtml\Product
+
+namespace Infrangible\CatalogProductImageCacheClean\Controller\Adminhtml\Clean;
+
+use Exception;
+use FeWeDev\Base\Variables;
+use Infrangible\CatalogProductImageCacheClean\Helper\Data;
+use Magento\Backend\App\Action;
+use Magento\Backend\App\Action\Context;
+use Magento\Backend\Model\View\Result\Redirect;
+use Magento\Framework\App\Action\HttpGetActionInterface;
+
+/**
+ * Removes the resized images of a product and returns to its form.
+ */
+class Product extends Action implements HttpGetActionInterface
 {
-    /** @var Data */
-    protected $helper;
+    /** @var string */
+    public const ADMIN_RESOURCE = 'Magento_Catalog::products';
 
-    public function __construct(Context $context, Builder $productBuilder, Data $helper)
+    /**
+     * @param Context $context
+     * @param Data $helper
+     * @param Variables $variables
+     */
+    public function __construct(Context $context, protected Data $helper, protected Variables $variables)
     {
-        parent::__construct($context, $productBuilder);
-
-        $this->helper = $helper;
+        parent::__construct($context);
     }
 
     /**
-     * @throws \Exception
+     * Removes the images and returns to the form in the same store view.
+     *
+     * @return Redirect
      */
-    public function execute()
+    public function execute(): Redirect
     {
-        $productId = intval($this->getRequest()->getParam('id'));
-        $productAttributeSetId = $this->getRequest()->getParam('set');
-        $storeId = intval($this->getRequest()->getParam('store'));
+        $productId = $this->getParam('id');
 
-        $this->helper->cleanProductImageCache([$productId], $storeId);
+        try {
+            if ($productId > 0) {
+                $this->helper->cleanProductImageCache([$productId]);
 
-        $this->messageManager->addSuccessMessage(__('The catalog product image cache was successfully cleaned'));
+                $this->messageManager->addSuccessMessage(
+                    __('The catalog product image cache was successfully cleaned')->render()
+                );
+            }
+        } catch (Exception $exception) {
+            $this->messageManager->addErrorMessage(
+                __('The catalog product image cache could not be cleaned: %1', $exception->getMessage())->render()
+            );
+        }
 
+        /** @var Redirect $resultRedirect */
         $resultRedirect = $this->resultRedirectFactory->create();
 
-        $urlParameters = ['id' => $productId];
+        return $resultRedirect->setPath(
+            'catalog/product/edit',
+            array_filter(['id' => $productId, 'set' => $this->getParam('set'), 'store' => $this->getParam('store')])
+        );
+    }
 
-        if ($productAttributeSetId > 0) {
-            $urlParameters['set'] = $productAttributeSetId;
-        }
-
-        if ($storeId > 0) {
-            $urlParameters['store'] = $storeId;
-        }
-
-        $resultRedirect->setPath('catalog/product/edit', $urlParameters);
-
-        return $resultRedirect;
+    /**
+     * Returns the value of a parameter of the request as integer, 0 if it is missing.
+     *
+     * @param string $name
+     *
+     * @return int
+     */
+    private function getParam(string $name): int
+    {
+        return $this->variables->intValue($this->getRequest()->getParam($name, 0));
     }
 }

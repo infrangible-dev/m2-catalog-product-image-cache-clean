@@ -1,0 +1,4 @@
+"%1 cached images could not be deleted. Please check the permissions of the files.", "%1 afbeeldingen in de cache konden niet worden verwijderd. Controleer de rechten van de bestanden."
+"Clean Image Cache", "Afbeeldingscache legen"
+"The catalog product image cache could not be cleaned: %1", "De afbeeldingscache van het product kon niet worden geleegd: %1"
+"The catalog product image cache was successfully cleaned", "De afbeeldingscache van het product is met succes geleegd"

@@ -2,131 +2,92 @@
 
 declare(strict_types=1);
 
-namespace Infrangible\CatalogProductImageCacheClean\Model;
-
-use Infrangible\Core\Helper\Stores;
-use Magento\Framework\Event\Manager;
-use Psr\Log\LoggerInterface;
-
 /**
  * @author      Andreas Knollmann
- * @copyright   Copyright (c) 2014-2024 Softwareentwicklung Andreas Knollmann
+ * @copyright   Copyright (c) 2014-2026 Softwareentwicklung Andreas Knollmann
  * @license     http://www.opensource.org/licenses/mit-license.php MIT
+ */
+
+namespace Infrangible\CatalogProductImageCacheClean\Model;
+
+use Magento\Framework\Event\ManagerInterface;
+
+/**
+ * Collects products, for example of an import, whose resized images have to be removed, and removes them at once.
  */
 class CatalogProductImageCache
 {
-    /** @var string */
+    /** Name of the event that removes the images. */
+    public const EVENT = 'catalog_product_image_cache_clean';
+
+    /** Data of the event: the IDs of the products. */
     public const EVENT_ENTITY_IDS = 'entity_ids';
 
-    /** @var string */
-    public const EVENT_STORE_ID = 'store_id';
-
-    /** @var string */
+    /** Data of the event: whether the images are only written to the log. */
     public const EVENT_TEST = 'test';
 
-    /** @var LoggerInterface */
-    protected $logger;
-
-    /** @var Stores */
-    protected $storeHelper;
-
-    /** @var Manager */
-    protected $eventManager;
-
     /** @var bool */
-    private $test = false;
+    private bool $test = false;
 
-    /** @var array */
-    private $cacheEvents = [];
+    /** @var array<int, int> */
+    private array $productIds = [];
 
     /**
-     * @param LoggerInterface $logger
-     * @param Stores          $storeHelper
-     * @param Manager         $eventManager
+     * @param ManagerInterface $eventManager
      */
-    public function __construct(LoggerInterface $logger, Stores $storeHelper, Manager $eventManager)
+    public function __construct(protected ManagerInterface $eventManager)
     {
-        $this->logger = $logger;
-        $this->storeHelper = $storeHelper;
-        $this->eventManager = $eventManager;
     }
 
     /**
-     * @return  bool
+     * Returns whether the images are only written to the log.
+     *
+     * @return bool
      */
-
     public function isTest(): bool
     {
-        return $this->test === true;
+        return $this->test;
     }
 
     /**
+     * Sets whether the images are only written to the log.
+     *
      * @param bool $test
      *
-     * @return  void
+     * @return void
      */
-
-    public function setTest(bool $test = true)
+    public function setTest(bool $test = true): void
     {
         $this->test = $test;
     }
 
     /**
-     * @param int $entityId
-     * @param int $storeId
+     * Adds a product whose resized images have to be removed.
      *
-     * @throws \Exception
+     * @param int $productId
+     *
+     * @return void
      */
-    public function addCacheEvent(int $entityId, int $storeId)
+    public function addCacheEvent(int $productId): void
     {
-        if ($storeId == 0) {
-            foreach ($this->storeHelper->getStores() as $store) {
-                $storeId = $store->getId();
-                if (is_string($storeId)) {
-                    $storeId = intval($storeId);
-                }
-                $this->addCacheEvent($entityId, $storeId);
-            }
-
-            return;
-        }
-
-        if (!array_key_exists($storeId, $this->cacheEvents)) {
-            $this->cacheEvents[$storeId] = [];
-        }
-
-        if (!in_array($entityId, $this->cacheEvents[$storeId])) {
-            $this->cacheEvents[$storeId][] = $entityId;
-
-            $this->logger->debug(
-                sprintf(
-                    'Article with id: %d in store with id: %d requires catalog product image cache change',
-                    $entityId,
-                    $storeId
-                )
-            );
-        }
+        $this->productIds[$productId] = $productId;
     }
 
     /**
-     * Process all cache events.
+     * Removes the resized images of the added products.
+     *
+     * @return void
      */
-    public function clean()
+    public function clean(): void
     {
-        foreach ($this->cacheEvents as $storeId => $entityIds) {
-            $this->logger->debug(
-                sprintf(
-                    'Processing cache cleaning for store with id: %d and %d entity(ies)',
-                    $storeId,
-                    count($entityIds)
-                )
-            );
+        $productIds = array_values($this->productIds);
+        $this->productIds = [];
 
-            $this->eventManager->dispatch('catalog_product_image_cache_clean', [
-                static::EVENT_STORE_ID   => $storeId,
-                static::EVENT_ENTITY_IDS => $entityIds,
-                static::EVENT_TEST       => $this->isTest()
-            ]);
+        if ($productIds !== []) {
+            $this->eventManager->dispatch(
+                self::EVENT,
+                [self::EVENT_ENTITY_IDS => $productIds, self::EVENT_TEST => $this->test]
+            );
         }
     }
 }

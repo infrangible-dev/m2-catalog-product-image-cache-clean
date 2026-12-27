@@ -1,0 +1,4 @@
+"%1 cached images could not be deleted. Please check the permissions of the files.", "%1 cachade bilder kunde inte tas bort. Kontrollera filernas behörigheter."
+"Clean Image Cache", "Rensa bildcache"
+"The catalog product image cache could not be cleaned: %1", "Produktens bildcache kunde inte rensas: %1"
+"The catalog product image cache was successfully cleaned", "Produktens bildcache har rensats"

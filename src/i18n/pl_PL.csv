@@ -1,0 +1,4 @@
+"%1 cached images could not be deleted. Please check the permissions of the files.", "Nie udało się usunąć obrazów z pamięci podręcznej (%1). Sprawdź uprawnienia plików."
+"Clean Image Cache", "Wyczyść pamięć podręczną obrazów"
+"The catalog product image cache could not be cleaned: %1", "Nie udało się wyczyścić pamięci podręcznej obrazów produktu: %1"
+"The catalog product image cache was successfully cleaned", "Pamięć podręczna obrazów produktu została wyczyszczona"

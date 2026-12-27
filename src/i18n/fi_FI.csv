@@ -1,0 +1,4 @@
+"%1 cached images could not be deleted. Please check the permissions of the files.", "%1 välimuistissa olevaa kuvaa ei voitu poistaa. Tarkista tiedostojen käyttöoikeudet."
+"Clean Image Cache", "Tyhjennä kuvavälimuisti"
+"The catalog product image cache could not be cleaned: %1", "Tuotteen kuvavälimuistia ei voitu tyhjentää: %1"
+"The catalog product image cache was successfully cleaned", "Tuotteen kuvavälimuisti tyhjennettiin"

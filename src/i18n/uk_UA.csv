@@ -1,0 +1,4 @@
+"%1 cached images could not be deleted. Please check the permissions of the files.", "Не вдалося видалити зображення з кешу (%1). Перевірте права доступу до файлів."
+"Clean Image Cache", "Очистити кеш зображень"
+"The catalog product image cache could not be cleaned: %1", "Не вдалося очистити кеш зображень товару: %1"
+"The catalog product image cache was successfully cleaned", "Кеш зображень товару успішно очищено"

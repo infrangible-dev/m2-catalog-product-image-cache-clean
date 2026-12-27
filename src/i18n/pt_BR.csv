@@ -1,0 +1,4 @@
+"%1 cached images could not be deleted. Please check the permissions of the files.", "Não foi possível excluir %1 imagens em cache. Verifique as permissões dos arquivos."
+"Clean Image Cache", "Limpar cache de imagens"
+"The catalog product image cache could not be cleaned: %1", "Não foi possível limpar o cache de imagens do produto: %1"
+"The catalog product image cache was successfully cleaned", "O cache de imagens do produto foi limpo com sucesso"

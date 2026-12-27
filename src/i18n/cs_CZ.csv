@@ -1,0 +1,4 @@
+"%1 cached images could not be deleted. Please check the permissions of the files.", "Nepodařilo se odstranit obrázky z mezipaměti (%1). Zkontrolujte oprávnění souborů."
+"Clean Image Cache", "Vyčistit mezipaměť obrázků"
+"The catalog product image cache could not be cleaned: %1", "Mezipaměť obrázků produktu se nepodařilo vyčistit: %1"
+"The catalog product image cache was successfully cleaned", "Mezipaměť obrázků produktu byla úspěšně vyčištěna"
